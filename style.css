@@ -288,3 +288,22 @@ input.in:focus,select.in:focus,textarea.in:focus{outline:none;border-color:var(-
 .theme-stu .wrap.sp{padding-bottom:110px}
 .theme-stu .status .dot{font-size:26px}
 .theme-stu .seats .n{background:linear-gradient(135deg,var(--g1),var(--g2));-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* ───────── パソコンで開いたときは、スマホの枠の中に出す（中高生の画面） ───────── */
+@media (min-width:700px){
+  body.theme-stu{min-height:100vh;padding:24px 0}
+  .theme-stu #app{
+    width:390px;height:min(820px,calc(100vh - 48px));min-height:600px;margin:0 auto;position:relative;
+    display:flex;flex-direction:column;overflow:hidden;transform:translateZ(0);
+    background:#f6f6fb;border:12px solid #101114;border-radius:50px;padding-top:30px;
+    box-shadow:0 0 0 2px #3a3d44,0 0 0 4px #1b1c20,0 30px 60px rgba(40,30,110,.35)
+  }
+  .theme-stu #app::before{content:"";position:absolute;top:8px;left:50%;width:100px;height:26px;margin-left:-50px;background:#101114;border-radius:16px;z-index:40}
+  .theme-stu #app::after{content:"9:41";position:absolute;top:6px;left:28px;font-size:13px;font-weight:800;color:#14142b;z-index:40}
+  .theme-stu #app > *{flex:none}
+  .theme-stu #app > .wrap{flex:1;overflow-y:auto;width:100%;max-width:none;scrollbar-width:none}
+  .theme-stu #app > .wrap::-webkit-scrollbar{display:none}
+  .theme-stu .stop,.theme-stu .top{position:relative}
+  .theme-stu .bnav{position:absolute}
+  .theme-stu .stop h1{font-size:24px}
+}
