@@ -75,7 +75,9 @@ function route() {
   var page = parts[0] || '';
   cur = { page: page, sub: parts[1] || '' };
   document.body.className = '';
-  if (page === 'stu' || !page) document.body.className = 'theme-stu';
+  if (page === 'stu' || page === 'apply' || !page) document.body.className = 'theme-stu';
+  if (page === 'apply') return applyView();
+  if (page === 'consent') return consentView(cur.sub);
   if (page === 'stu') return store('stu') ? stuHome() : loginView('stu');
   if (page === 'gua') return store('gua') ? guaHome() : loginView('gua');
   if (page === 'staff') return store('staff') ? staffHome(cur.sub || 'today') : loginView('staff');
@@ -97,6 +99,7 @@ function entry() {
     '<button data-go="gua"><span class="ic">👪</span><span><b>保護者の方</b><span class="muted">お子さんのようす・予約・通知</span></span></button>' +
     '<button data-go="staff"><span class="ic">🧑‍💼</span><span><b>職員</b><span class="muted">運営・管理</span></span></button>' +
     '</div>' +
+    '<button class="newbie" data-go="apply"><span class="ic">✍️</span><span><b>はじめての人の申込み</b><span class="muted">保護者の方の同意が必要です</span></span><span class="go">›</span></button>' +
     '<p class="muted small" style="margin-top:22px;text-align:center">受付用のiPadは、職員がログインして「この端末を受付にする」から設定します。</p>' +
     '</div>';
   $app.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { location.hash = '#' + b.dataset.go; }; });
@@ -132,6 +135,89 @@ function logout(role) {
   store(role, null);
   location.hash = '';
   route();
+}
+
+/* ───────── 利用の申込み（中高生）・保護者の同意 ───────── */
+
+var GRADES = ['中1', '中2', '中3', '高1', '高2', '高3'];
+
+function applyView() {
+  $app.innerHTML = '<header class="stop"><div><div class="brand">GOCHAMAZE BASE</div><h1>利用の申込み</h1></div><button class="ava" data-back aria-label="もどる">‹</button></header>' +
+    '<div class="wrap sp"><div class="card">' +
+    '<div class="steps"><div class="on"><b>1</b>あなたが申込み</div><div><b>2</b>保護者の方が同意</div><div><b>3</b>職員が確認して完了</div></div>' +
+    '<form id="af" autocomplete="on">' +
+    '<div class="sect">あなたのこと</div>' +
+    '<label class="f">氏名</label><input class="in" id="an" maxlength="40" placeholder="例：宮 はなこ" required>' +
+    '<label class="f">ふりがな</label><input class="in" id="ak" maxlength="40" placeholder="例：みや はなこ" required>' +
+    '<label class="f">学校</label><input class="in" id="as" maxlength="40" placeholder="例：〇〇中学校" required>' +
+    '<label class="f">学年</label><select class="in" id="ag" required><option value="">えらんでください</option>' + GRADES.map(function (g) { return '<option>' + g + '</option>'; }).join('') + '</select>' +
+    '<div class="sect" style="margin-top:18px">保護者の方のこと</div>' +
+    '<label class="f">保護者の方の氏名</label><input class="in" id="agn" maxlength="40" required>' +
+    '<label class="f">保護者の方のメールアドレス</label><input class="in" id="ae" type="email" inputmode="email" autocapitalize="off" maxlength="120" required>' +
+    '<label class="f">もう一度（確認）</label><input class="in" id="ae2" type="email" inputmode="email" autocapitalize="off" maxlength="120" required>' +
+    '<div class="hp" aria-hidden="true"><label>website</label><input id="aw" tabindex="-1" autocomplete="off"></div>' +
+    '<label class="ck"><input type="checkbox" id="ac"> 申し込むことを、保護者の方に話しました</label>' +
+    '<div id="aerr"></div><button class="btn block" style="margin-top:12px">申し込む</button></form>' +
+    '<p class="muted small" style="margin-top:12px">送ると、保護者の方のメールに「同意のお願い」が届きます。保護者の方が同意し、職員が確かめたら、ログインの番号をメールでお知らせします。</p>' +
+    '</div></div>';
+  $app.querySelector('[data-back]').onclick = function () { location.hash = ''; };
+  document.getElementById('af').onsubmit = function (e) {
+    e.preventDefault();
+    var err = document.getElementById('aerr'), b = e.target.querySelector('button');
+    var showErr = function (m) { err.innerHTML = '<div class="err">' + esc(m) + '</div>'; };
+    if (val('ae').trim().toLowerCase() !== val('ae2').trim().toLowerCase()) return showErr('メールアドレスが2つで合っていません');
+    if (!document.getElementById('ac').checked) return showErr('保護者の方に話してから申し込んでください（チェックを入れてください）');
+    busy(b, true);
+    api('apply', { name: val('an'), kana: val('ak'), school: val('as'), grade: val('ag'), gname: val('agn'), email: val('ae').trim(), website: val('aw') })
+      .then(function () {
+        $app.querySelector('.wrap').innerHTML = '<div class="card soon"><div class="ic">📨</div><h2>申込みを受け付けました</h2>' +
+          '<p>保護者の方のメール（' + esc(val('ae').trim()) + '）に、同意のお願いを送りました。</p>' +
+          '<p class="muted">保護者の方が同意して、職員が確かめたら、ログインの番号がメールで届きます。<br>メールが届かないときは、迷惑メールのフォルダを見てもらうか、自習室の職員に声をかけてください。</p>' +
+          '<button class="btn" data-home>はじめの画面へ</button></div>';
+        $app.querySelector('[data-home]').onclick = function () { location.hash = ''; };
+      })
+      .catch(function (x) { busy(b, false); showErr(x.message); });
+  };
+}
+
+function consentView(token) {
+  $app.innerHTML = '<div class="top"><h1>👪 保護者の方の同意</h1></div><div class="wrap" id="cw"><div class="boot">読み込み中…</div></div>';
+  var w = document.getElementById('cw');
+  api('consentGet', { token: token }).then(function (r) {
+    var c = r.child;
+    var head = '<div class="card"><div class="muted small">' + esc(r.facility) + '</div><h2 style="margin:4px 0 8px">' + esc(c.name) + ' さんの利用申込み</h2>' +
+      '<div class="muted">' + esc(c.kana) + '　' + esc(c.school) + ' ' + esc(c.grade) + '</div></div>';
+    if (r.done) { w.innerHTML = head + '<div class="card"><div class="good">この申込みの同意はもう受け付けています（' + esc(r.status) + '）。職員が確かめたあと、ログインの番号をメールでお送りします。</div></div>'; return; }
+    if (r.expired) { w.innerHTML = head + '<div class="card"><div class="err">同意の期限が過ぎました。お子さんにもう一度申し込んでもらうか、自習室の職員に声をかけてください。</div></div>'; return; }
+    var text = String(r.consentText || '').split('\n').map(function (l) {
+      return /^■/.test(l) ? '<h4>' + esc(l.replace(/^■\s*/, '')) + '</h4>' : (l ? '<p>' + esc(l) + '</p>' : '');
+    }).join('');
+    w.innerHTML = head +
+      '<div class="card"><h2>同意書</h2><div class="consent">' + text + '</div></div>' +
+      '<div class="card"><form id="cf">' +
+      '<label class="f">保護者の方のお名前</label><input class="in" id="cn" maxlength="40" value="' + esc(r.gname) + '" required>' +
+      '<label class="f">続柄</label><select class="in" id="cr" required><option value="">えらんでください</option>' + ['父', '母', '祖父', '祖母', 'その他'].map(function (x) { return '<option>' + x + '</option>'; }).join('') + '</select>' +
+      '<label class="f">電話番号（緊急のときの連絡先）</label><input class="in" id="ct" type="tel" inputmode="tel" maxlength="20" placeholder="例：090-1234-5678" required>' +
+      (r.notifyOn ? '<label class="f">入室・退室のお知らせメール</label><div class="radios"><label><input type="radio" name="cnt" value="する" checked> 受け取る</label><label><input type="radio" name="cnt" value="しない"> 受け取らない</label></div>' : '') +
+      '<label class="f">活動の様子の写真を、法人の広報（ホームページ・広報誌・SNS）に載せること</label><div class="radios col">' +
+      r.photoChoices.map(function (x, i) { return '<label><input type="radio" name="cph" value="' + esc(x) + '"' + (i === 2 ? ' checked' : '') + '> ' + esc(x) + '</label>'; }).join('') + '</div>' +
+      '<label class="ck"><input type="checkbox" id="cg"> 私は ' + esc(c.name) + ' さんの保護者です</label>' +
+      '<label class="ck"><input type="checkbox" id="ca"> 上の同意書を読み、内容に同意します</label>' +
+      '<div id="cerr"></div><button class="btn block" style="margin-top:12px">同意する</button></form>' +
+      '<p class="muted small" style="margin-top:10px">同意した日時・お名前・同意書の版を記録します。あとから変えたいことがあれば、自習室の職員に伝えてください。</p></div>';
+    document.getElementById('cf').onsubmit = function (e) {
+      e.preventDefault();
+      var b = e.target.querySelector('button'), nt = document.querySelector('input[name=cnt]:checked'), ph = document.querySelector('input[name=cph]:checked');
+      busy(b, true);
+      api('consentDo', { token: token, consentName: val('cn'), rel: val('cr'), tel: val('ct'), notify: nt ? nt.value : 'しない', photo: ph ? ph.value : '',
+                         guardian: document.getElementById('cg').checked, agree: document.getElementById('ca').checked })
+        .then(function () {
+          w.innerHTML = head + '<div class="card soon"><div class="ic">✅</div><h2>同意を受け付けました</h2><p>ありがとうございます。職員が内容を確かめたあと、ログインの番号をメールでお送りします。</p><p class="muted small">このページは閉じてかまいません。</p></div>';
+          window.scrollTo(0, 0);
+        })
+        .catch(function (x) { busy(b, false); document.getElementById('cerr').innerHTML = '<div class="err">' + esc(x.message) + '</div>'; });
+    };
+  }).catch(function (e) { w.innerHTML = '<div class="card"><div class="err">' + esc(e.message) + '</div></div>'; });
 }
 
 /* ───────── カレンダー（中高生・保護者で共通） ───────── */
@@ -552,9 +638,110 @@ function kioskConfig() {
   };
 }
 
+/* ───────── 職員：申込み ───────── */
+
+var AP_FILTER = 'open';
+function apStatusPill(st) {
+  var cls = { '保護者の同意待ち': 'warn', '職員の確認待ち': 'ng', '承認': 'ok', '見送り': '' }[st] || '';
+  return '<span class="pill ' + cls + '">' + esc(st) + '</span>';
+}
+
+function sApply() {
+  sapi('sApps').then(function (r) {
+    var url = (r.appUrl || appUrl()).replace(/#.*$/, '') + '#apply';
+    var waitS = r.list.filter(function (a) { return a.status === '職員の確認待ち'; }).length;
+    var list = r.list.filter(function (a) { return AP_FILTER === 'all' || a.status === '保護者の同意待ち' || a.status === '職員の確認待ち'; });
+    var h = '<h2>申込み</h2>';
+    if (!r.applyOn) h += '<div class="note">いまはアプリからの申込みを止めています（「設定・職員」の「利用申込みを受け付けるか」）。</div>';
+    if (!r.appUrl) h += '<div class="err">「設定・職員」で「アプリのURL」を入れるまで、申込みは受け付けられません（保護者へのメールに入れるアドレスのため）。</div>';
+    h += '<div class="card"><h2>流れ</h2><ol class="small" style="margin:0;padding-left:20px;line-height:1.9">' +
+      '<li>中高生がチラシやホームページのQRから申し込む →「保護者の同意待ち」</li>' +
+      '<li>保護者のメールに同意のお願いが届き、保護者が同意する →「職員の確認待ち」</li>' +
+      '<li>職員が内容を確かめて「承認」→ 利用者と保護者が登録され、番号が保護者にメールで届く</li></ol>' +
+      '<p class="muted small" style="margin:8px 0 0">保護者がメールを使えないときは、紙の同意書を受け取ってから「紙の同意書を受け取った」で承認できます。</p></div>';
+    h += '<div class="card"><h2>チラシ・ホームページ用のQR</h2><div class="row" style="align-items:flex-start;gap:16px"><div style="width:120px;height:120px">' + qrSvg(url) + '</div>' +
+      '<div style="flex:1;min-width:200px"><div class="small" style="word-break:break-all">' + esc(url) + '</div>' +
+      '<div class="row" style="margin-top:8px"><button class="btn sm" id="apfl">お知らせを印刷</button><button class="btn sm gray" id="apcp">アドレスをコピー</button></div>' +
+      '<p class="muted small" style="margin:8px 0 0">このQRは申込みの入口です。読み取っても、保護者の同意と職員の承認がなければ何も使えません。</p></div></div></div>';
+    h += '<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">申込みの一覧' + (waitS ? '　<span class="pill ng">確認待ち ' + waitS + '</span>' : '') + '</h2>' +
+      '<select class="in" id="apf" style="max-width:200px"><option value="open"' + (AP_FILTER === 'open' ? ' selected' : '') + '>手続き中だけ</option><option value="all"' + (AP_FILTER === 'all' ? ' selected' : '') + '>すべて</option></select></div>' +
+      (list.length ? '<div class="tblwrap" style="margin-top:10px"><table class="tbl"><tr><th>申込み</th><th>氏名</th><th>学校・学年</th><th>保護者</th><th>状態</th><th></th></tr>' +
+        list.map(function (a) {
+          return '<tr><td class="small">' + esc(a.id) + '<br>' + esc(String(a.at).slice(0, 16)) + '</td><td>' + esc(a.name) + '<div class="muted small">' + esc(a.kana) + '</div></td><td>' + esc(a.school + ' ' + a.grade) + '</td>' +
+            '<td>' + esc(a.gname) + '<div class="muted small">' + esc(a.email) + '</div></td><td>' + apStatusPill(a.status) + (a.sid ? '<div class="small">' + esc(a.sid) + '・' + esc(a.gid) + '</div>' : '') + '</td>' +
+            '<td><button class="btn sm ' + (a.status === '職員の確認待ち' ? '' : 'gray') + '" data-ap="' + esc(a.id) + '">' + (a.status === '職員の確認待ち' || a.status === '保護者の同意待ち' ? '確かめる' : '見る') + '</button></td></tr>';
+        }).join('') + '</table></div>' : '<p class="muted">' + (AP_FILTER === 'all' ? 'まだ申込みはありません' : '手続き中の申込みはありません') + '</p>') + '</div>';
+    sm().innerHTML = h;
+    document.getElementById('apf').onchange = function (e) { AP_FILTER = e.target.value; sApply(); };
+    document.getElementById('apcp').onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { toast('コピーしました'); }, function () { prompt('このアドレスをコピーしてください', url); }); };
+    document.getElementById('apfl').onclick = function () { printFlyer(url); };
+    sm().querySelectorAll('[data-ap]').forEach(function (b) { b.onclick = function () { apDetail(r.list.filter(function (a) { return a.id === b.dataset.ap; })[0]); }; });
+  }).catch(sErr);
+}
+
+function apDetail(a) {
+  var row = function (k, v) { return '<tr><th>' + esc(k) + '</th><td>' + esc(v || '－') + '</td></tr>'; };
+  var open = a.status === '保護者の同意待ち' || a.status === '職員の確認待ち';
+  var h = '<h3>申込み ' + esc(a.id) + '　' + apStatusPill(a.status) + '</h3><div class="tblwrap"><table class="tbl kv">' +
+    row('申込み日時', a.at) + row('氏名', a.name) + row('ふりがな', a.kana) + row('学校・学年', a.school + ' ' + a.grade) +
+    row('保護者（申込み時）', a.gname) + row('保護者のメール', a.email) +
+    row('同意日時', a.consentAt) + row('同意した人', a.consentName ? a.consentName + '（' + a.rel + '）' : '') + row('電話', a.tel) +
+    row('入退室メール', a.notify) + row('写真', a.photo) + row('同意書の版', a.consentVer) +
+    (a.sid ? row('登録した番号', a.sid + '・' + a.gid) : '') + (a.by ? row('処理', a.by + ' ' + a.doneAt) : '') + (a.memo ? row('メモ', a.memo) : '') + '</table></div>';
+  if (open) {
+    h += (a.status === '保護者の同意待ち' ? '<div class="note small">まだ保護者が同意していません。メールが届いていないときは「同意のお願いを送り直す」、紙で受け取ったときは下のチェックを入れて承認します。</div>' +
+      '<label class="ck"><input type="checkbox" id="adp"> 紙の同意書を受け取った</label>' : '<div class="good small">保護者の同意がそろっています。同じ人がすでに登録されていないか確かめてから承認してください。</div>') +
+      '<label class="ck"><input type="checkbox" id="adm" checked> 承認したら、番号を保護者にメールで送る</label>' +
+      '<label class="f">メモ（任意）</label><input class="in" id="admemo" maxlength="200">' +
+      '<div id="aderr"></div><div class="row" style="margin-top:12px"><button class="btn" id="adok">承認する</button>' +
+      (a.status === '保護者の同意待ち' ? '<button class="btn sub" id="adrs">同意のお願いを送り直す</button>' : '') +
+      '<button class="btn ng" id="adng">見送る</button><button class="btn gray" id="adx">とじる</button></div>';
+  } else h += '<div class="row" style="margin-top:12px"><button class="btn gray" id="adx">とじる</button></div>';
+  var m = modal(h);
+  var ferr = function (e) { document.getElementById('aderr').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; };
+  m.querySelector('#adx').onclick = function () { modal(null); };
+  if (!open) return;
+  m.querySelector('#adok').onclick = function (e) {
+    var paper = document.getElementById('adp');
+    if (paper && !paper.checked) return ferr(new Error('保護者の同意がまだです。紙の同意書を受け取ったときは、チェックを入れてください'));
+    if (!confirm(a.name + ' さんを利用者として登録します。よろしいですか？')) return;
+    busy(e.target, true);
+    sapi('sAppDecide', { id: a.id, act: 'approve', paper: !!(paper && paper.checked), mail: document.getElementById('adm').checked, memo: val('admemo') })
+      .then(apDone).catch(function (x) { busy(e.target, false); ferr(x); });
+  };
+  m.querySelector('#adng').onclick = function (e) {
+    if (!confirm('この申込みを見送りますか？（登録はされません。必要なら保護者に連絡してください）')) return;
+    busy(e.target, true);
+    sapi('sAppDecide', { id: a.id, act: 'reject', memo: val('admemo') }).then(function () { modal(null); toast('見送りにしました'); sApply(); }).catch(function (x) { busy(e.target, false); ferr(x); });
+  };
+  var rs = m.querySelector('#adrs');
+  if (rs) rs.onclick = function (e) {
+    busy(e.target, true);
+    sapi('sAppResend', { id: a.id }).then(function () { modal(null); toast('同意のお願いを送り直しました'); sApply(); }).catch(function (x) { busy(e.target, false); ferr(x); });
+  };
+}
+
+function apDone(r) {
+  var m = modal('<h3>登録しました</h3>' + (r.mailed ? '<div class="good small">番号を保護者にメールで送りました。</div>' : '<div class="note small">メールは送っていません。下の「お知らせの紙」を印刷して渡してください。</div>') +
+    '<div class="tblwrap"><table class="tbl kv"><tr><th>' + esc(r.name) + ' さん</th><td>利用者番号 <b>' + esc(r.sid) + '</b>　暗証番号 <b>' + esc(r.stuPin) + '</b></td></tr>' +
+    '<tr><th>' + esc(r.gname) + ' 様</th><td>保護者ID <b>' + esc(r.gid) + '</b>　' + (r.guaPin ? '暗証番号 <b>' + esc(r.guaPin) + '</b>' : '（前から登録ずみの保護者なので、暗証番号はそのまま）') + '</td></tr></table></div>' +
+    '<p class="muted small">暗証番号はこの画面でしか見られません。利用証（カード）は「利用者」から印刷できます。</p>' +
+    '<div class="row"><button class="btn sm" id="ads">お知らせの紙（本人）</button>' + (r.guaPin ? '<button class="btn sm" id="adg">お知らせの紙（保護者）</button>' : '') + '<button class="btn gray" id="adc">とじる</button></div>');
+  m.querySelector('#ads').onclick = function () { printSlip('stu', { id: r.sid, name: r.name }, r.stuPin); };
+  var g = m.querySelector('#adg'); if (g) g.onclick = function () { printSlip('gua', { id: r.gid, name: r.gname }, r.guaPin); };
+  m.querySelector('#adc').onclick = function () { modal(null); sApply(); };
+}
+
+function printFlyer(url) {
+  doPrint('<div class="flyer"><div class="fl-sub">中学生・高校生のための</div><h1>ごちゃまぜベース 自習室</h1>' +
+    '<p class="fl-lead">静かに勉強できる場所があります。<br>スマホでQRを読み取って、申し込んでください。</p>' +
+    '<div class="fl-qr">' + qrSvg(url) + '</div><div class="fl-url">' + esc(url) + '</div>' +
+    '<ol class="fl-steps"><li>QRを読み取って、あなたと保護者の方のことを入力</li><li>保護者の方のメールに届く「同意のお願い」から同意</li><li>職員が確かめたら、ログインの番号がメールで届きます</li></ol></div>');
+}
+
 /* ───────── 職員 ───────── */
 
-var STAFF_MENU = [['today', '今日の自習室'], ['students', '利用者'], ['guardians', '保護者'], ['days', '開室日・定員'], ['records', '利用の記録'], ['settings', '設定・職員'], ['audit', '操作の記録']];
+var STAFF_MENU = [['today', '今日の自習室'], ['apply', '申込み'], ['students', '利用者'], ['guardians', '保護者'], ['days', '開室日・定員'], ['records', '利用の記録'], ['settings', '設定・職員'], ['audit', '操作の記録']];
 
 function staffHome(sub) {
   var me = store('staff');
@@ -563,7 +750,7 @@ function staffHome(sub) {
     '<main class="main" id="sm"><div class="boot">読み込み中…</div></main></div>';
   $app.querySelector('[data-out]').onclick = function () { if (confirm('ログアウトしますか？')) logout('staff'); };
   $app.querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { location.hash = '#staff/' + b.dataset.m; }; });
-  var fn = { today: sToday, students: sStudents, guardians: sGuardians, days: sDays, records: sRecords, settings: sSettings, audit: sAudit }[sub] || sToday;
+  var fn = { today: sToday, apply: sApply, students: sStudents, guardians: sGuardians, days: sDays, records: sRecords, settings: sSettings, audit: sAudit }[sub] || sToday;
   fn();
 }
 function sm() { return document.getElementById('sm'); }
@@ -576,6 +763,7 @@ function sToday() {
     var R = r.room, full = R.open && R.seats <= 0;
     var h = '<h2>今日の自習室　<span class="muted" style="font-size:15px">' + fmtDY(r.today) + '</span></h2>';
     if (!R.open) h += '<div class="note">今日は開室日ではありません（「開室日・定員」で足せます）</div>';
+    if (r.appsWaiting) h += '<div class="note"><a href="#staff/apply"><b>確認を待っている申込みが ' + r.appsWaiting + ' 件あります</b>（保護者の同意ずみ）。「申込み」で確かめてください ›</a></div>';
     h += '<div class="kpis"><div class="kpi"><div class="l">在室</div><div class="v ' + (full ? 'full' : '') + '">' + R.inRoom + '<span style="font-size:16px"> / ' + R.cap + '人</span></div></div>' +
       '<div class="kpi"><div class="l">空き席</div><div class="v ' + (full ? 'full' : '') + '">' + (R.open ? (full ? '満席' : R.seats) : '－') + '</div></div>' +
       '<div class="kpi"><div class="l">今日の予約</div><div class="v">' + r.resv.length + '</div><div class="small muted">' + (R.holdOn && R.held ? 'まだ来ていない ' + R.held + '人の席を ' + esc(R.holdUntil) + ' まで確保' : '') + '</div></div>' +
@@ -873,8 +1061,10 @@ function sSettings() {
     var h = '<h2>設定・職員</h2><div class="card"><h2>自習室の設定</h2>' + (ed ? '' : '<div class="note small">設定を変えられるのは「管理」の職員だけです。</div>') + '<div class="fgrid">' +
       S.list.map(function (x) {
         var type = /Start|End|holdUntil/.test(x.key) ? 'time' : /Cap|Days/.test(x.key) ? 'number' : 'text';
-        var input = x.key === 'notify' ? '<select class="in" data-set="notify" ' + (ed ? '' : 'disabled') + '><option ' + (x.value === 'する' ? 'selected' : '') + '>する</option><option ' + (x.value !== 'する' ? 'selected' : '') + '>しない</option></select>'
-          : '<input class="in" data-set="' + x.key + '" type="' + type + '" value="' + esc(x.value) + '" ' + (ed ? '' : 'disabled') + '>';
+        if (x.key === 'consentText') return '<div style="grid-column:1/-1"><label class="f">' + esc(x.note) + '</label><textarea class="in" data-set="consentText" rows="12" ' + (ed ? '' : 'disabled') + '>' + esc(x.value) + '</textarea>' +
+          '<div class="muted small">ここを変えると、これから同意する保護者に新しい文が出ます（同意した人には、どの版に同意したかを記録しています）。</div></div>';
+        var input = (x.key === 'notify' || x.key === 'apply') ? '<select class="in" data-set="' + x.key + '" ' + (ed ? '' : 'disabled') + '><option ' + (x.value === 'する' ? 'selected' : '') + '>する</option><option ' + (x.value !== 'する' ? 'selected' : '') + '>しない</option></select>'
+          : '<input class="in" data-set="' + x.key + '" type="' + (x.key === 'applyNotifyTo' ? 'email' : type) + '" value="' + esc(x.value) + '" ' + (ed ? '' : 'disabled') + '>';
         return '<div><label class="f">' + esc(x.note) + '</label>' + input + '</div>';
       }).join('') + '</div>' + (ed ? '<button class="btn" id="setok" style="margin-top:12px">設定を保存</button>' : '') + '</div>';
     h += '<div class="card"><h2>受付のiPad</h2><p class="muted small">受付にしたい端末でこの職員画面にログインし、下のボタンを押します。</p><button class="btn sub" id="kmake">この端末を受付にする</button>' +
