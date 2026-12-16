@@ -120,7 +120,7 @@ function loginView(kind) {
     e.preventDefault();
     var b = e.target.querySelector('button'); busy(b, true);
     api('login', { kind: kind, id: document.getElementById('lid').value, pin: document.getElementById('lpin').value })
-      .then(function (r) { store(kind, { t: r.t, id: r.id, name: r.name, role: r.role }); route(); })
+      .then(function (r) { store(kind, { t: r.t, id: r.id, name: r.name, role: r.role }); stuData = null; guaData = null; route(); })
       .catch(function (err) { busy(b, false); document.getElementById('lerr').innerHTML = '<div class="err">' + esc(err.message) + '</div>'; });
   };
 }
@@ -223,38 +223,88 @@ function roomHtml(room) {
 /* ───────── 中高生 ───────── */
 
 var stuData = null;
+var STU_TABS = [['home', '🏠', 'ホーム'], ['find', '🔍', '活動を探す'], ['room', '📖', '自習室'], ['rec', '🏅', '活動記録'], ['my', '👤', 'マイページ']];
+var STU_TITLE = { home: 'ごちゃまぜベース', find: '活動を探す', room: '自習室', rec: '活動記録', my: 'マイページ' };
+
+function stuTab() { var t = cur.sub || 'home'; return STU_TITLE[t] ? t : 'home'; }
+
 function stuHome() {
-  $app.innerHTML = '<div class="top"><h1>📚 自習室</h1><span class="who">' + esc((store('stu') || {}).name || '') + '</span><button data-out>ログアウト</button></div><div class="wrap" id="sw"><div class="boot">読み込み中…</div></div>';
-  $app.querySelector('[data-out]').onclick = function () { if (confirm('ログアウトしますか？')) logout('stu'); };
-  api('stuMe', {}, 'stu').then(function (r) { stuData = r; stuRender(); }).catch(function (e) { var w = document.getElementById('sw'); if (w) w.innerHTML = '<div class="err">' + esc(e.message) + '</div><button class="btn" onclick="location.reload()">もう一度</button>'; });
+  var tab = stuTab();
+  $app.innerHTML = '<div class="top"><h1>' + esc(STU_TITLE[tab]) + '</h1><span class="who">' + esc((store('stu') || {}).name || '') + '</span></div>' +
+    '<div class="wrap sp" id="sw"><div class="boot">読み込み中…</div></div>' +
+    '<nav class="bnav">' + STU_TABS.map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '"><span class="i">' + t[1] + '</span>' + t[2] + '</button>'; }).join('') + '</nav>';
+  $app.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { location.hash = '#stu/' + b.dataset.tab; }; });
+  if (tab === 'find' || tab === 'rec') { stuRender(); return; }
+  var load = stuData && Date.now() - stuData._at < 20000 ? Promise.resolve(stuData) : api('stuMe', {}, 'stu').then(function (r) { r._at = Date.now(); stuData = r; return r; });
+  load.then(stuRender).catch(function (e) { var w = document.getElementById('sw'); if (w) w.innerHTML = '<div class="err">' + esc(e.message) + '</div><button class="btn" onclick="location.reload()">もう一度</button>'; });
+}
+
+function stuReload() { return api('stuMe', {}, 'stu').then(function (x) { x._at = Date.now(); stuData = x; stuRender(); }); }
+
+function myHold(r) {
+  var st = r.status;
+  if (st.reservedToday && !st.inRoom && !st.today.length && r.room.open && r.room.holdOn) return '<div class="good small" style="margin:8px 0 0">今日は予約しています。' + esc(r.room.holdUntil) + 'までに来れば、満席でもあなたの席は空いています。</div>';
+  return '';
+}
+
+function soon(icon, title, lines) {
+  return '<div class="card soon"><div class="ic">' + icon + '</div><h2>' + esc(title) + '</h2><div class="pill warn" style="font-size:14px">今後、作成予定</div>' +
+    '<p class="muted">' + lines.map(esc).join('<br>') + '</p></div>';
 }
 
 function stuRender() {
-  var r = stuData, w = document.getElementById('sw');
+  var w = document.getElementById('sw');
   if (!w) return;
-  var st = r.status;
-  var h = '';
-  if (!r.consent) h += '<div class="note">保護者の同意書がまだ届いていません。届くと、受付と予約ができるようになります。</div>';
-  h += '<div class="card"><div class="status"><span class="dot">' + (st.inRoom ? '🟢' : '⚪') + '</span><div><b>' + (st.inRoom ? '自習室にいます（' + esc(st.since) + '〜）' : '自習室にいません') + '</b>' +
-    (st.today.length ? '<div class="muted small">今日：' + st.today.map(function (v) { return esc(v.in) + '〜' + esc(v.out || ''); }).join('、') + '</div>' : '') + '</div></div></div>';
-  h += '<div class="card">' + roomHtml(r.room) + '</div>';
-  h += '<div class="card"><h2>🪪 デジタル利用証</h2><div class="idcard"><div class="qr" id="myqr" title="タップで大きく">' + qrSvg('GB1:' + r.card) + '</div>' +
-    '<div><b style="font-size:18px">' + esc(r.me.name) + '</b><div class="muted">' + esc(r.me.id) + '　' + esc(r.me.school) + ' ' + esc(r.me.grade) + '</div>' +
-    '<div class="muted small" style="margin-top:6px">受付のiPadに、このQRコードを見せてね。タップすると大きくなります。</div></div></div></div>';
-  h += '<div class="card"><h2>📅 開室日と予約</h2><div id="cal">' + calHtml(r.cal, 'stu', r.me.id) + '</div></div>';
-  h += '<div class="card"><h2>📝 利用の記録</h2>' + visitsHtml(r.visits) + '</div>';
+  var tab = stuTab(), r = stuData, h = '';
+  if (tab === 'find') {
+    h = soon('🔍', '活動を探す', ['地域のボランティア・職業体験・イベントを探して、', 'このアプリから申し込めるようになります。', 'いまは準備中です。お楽しみに！']);
+  } else if (tab === 'rec') {
+    h = soon('🏅', '活動記録', ['参加した活動やボランティアの記録、', 'がんばりのポイント、参加証明書を', 'ここで見られるようになります。いまは準備中です。']);
+  } else if (tab === 'home') {
+    var st = r.status, nm = String(r.me.name).split(/[\s　]+/).slice(-1)[0];
+    var nextMine = r.cal.days.filter(function (d) { return d.date >= r.cal.today && !d.closed && d.mine.indexOf(r.me.id) >= 0; })[0];
+    var nextOpen = r.cal.days.filter(function (d) { return d.date >= r.cal.today && !d.closed; })[0];
+    h += '<div class="card"><div class="row" style="justify-content:space-between"><b style="font-size:18px">こんにちは、' + esc(nm) + 'さん</b><span class="muted small">' + fmtD(r.cal.today) + '</span></div></div>';
+    if (!r.consent) h += '<div class="note">保護者の同意書がまだ届いていません。届くと、受付と予約ができるようになります。</div>';
+    h += '<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">今日の自習室</h2><button class="btn sm sub" data-go="room">🪪 利用証を出す</button></div>' +
+      '<div class="status" style="margin:8px 0"><span class="dot">' + (st.inRoom ? '🟢' : '⚪') + '</span><b>' + (st.inRoom ? '入室中（' + esc(st.since) + '〜）' : '自習室にいません') + '</b></div>' + roomHtml(r.room) + myHold(r) + '</div>';
+    h += '<div class="card"><h2>次の予定</h2>' + (nextMine ? '<div><span class="pill ok">予約ずみ</span> <b>' + fmtD(nextMine.date) + '</b> ' + esc(nextMine.start) + '〜' + esc(nextMine.end) + '</div>' :
+      nextOpen ? '<div>次の開室日：<b>' + fmtD(nextOpen.date) + '</b> ' + esc(nextOpen.start) + '〜' + esc(nextOpen.end) + '</div><div class="muted small">予約しなくても、空いていれば使えます</div>' : '<div class="muted">開室日はまだ決まっていません</div>') +
+      '<button class="btn sm gray" data-go="room" style="margin-top:8px">📅 カレンダーで予約する</button></div>';
+    h += '<div class="card"><h2>これからできること</h2><div class="row"><button class="btn sm gray" data-go="find">🔍 活動を探す</button><button class="btn sm gray" data-go="rec">🏅 活動記録</button></div><p class="muted small" style="margin:6px 0 0">どちらも今後、作成予定です。</p></div>';
+  } else if (tab === 'room') {
+    var s2 = r.status;
+    if (!r.consent) h += '<div class="note">保護者の同意書がまだ届いていません。届くと、受付と予約ができるようになります。</div>';
+    h += '<div class="card"><h2>🪪 デジタル利用証</h2><div class="idcard"><div class="qr" id="myqr" title="タップで大きく">' + qrSvg('GB1:' + r.card) + '</div>' +
+      '<div><b style="font-size:18px">' + esc(r.me.name) + '</b><div class="muted">' + esc(r.me.id) + '</div>' +
+      '<div class="muted small" style="margin-top:6px">受付のiPadのカメラにこのQRを向けてね。タップすると大きくなります。</div></div></div></div>';
+    h += '<div class="card"><div class="status" style="margin-bottom:8px"><span class="dot">' + (s2.inRoom ? '🟢' : '⚪') + '</span><div><b>' + (s2.inRoom ? '自習室にいます（' + esc(s2.since) + '〜）' : '自習室にいません') + '</b>' +
+      (s2.today.length ? '<div class="muted small">今日：' + s2.today.map(function (v) { return esc(v.in) + '〜' + esc(v.out || ''); }).join('、') + '</div>' : '') + '</div></div>' + roomHtml(r.room) + myHold(r) + '</div>';
+    h += '<div class="card"><h2>📅 開室日と予約</h2><div id="cal">' + calHtml(r.cal, 'stu', r.me.id) + '</div></div>';
+    h += '<div class="card"><h2>📝 自習室の利用記録</h2>' + visitsHtml(r.visits) + '</div>';
+  } else if (tab === 'my') {
+    h += '<div class="card"><h2>わたしの情報</h2><ul class="list"><li><span class="muted">名前</span><span>' + esc(r.me.name) + '</span></li><li><span class="muted">利用者番号</span><span>' + esc(r.me.id) + '</span></li>' +
+      '<li><span class="muted">学校・学年</span><span>' + esc(r.me.school) + ' ' + esc(r.me.grade) + '</span></li><li><span class="muted">保護者の同意書</span><span>' + (r.consent ? '<span class="pill ok">受け取りずみ</span>' : '<span class="pill ng">まだ</span>') + '</span></li></ul>' +
+      '<p class="muted small" style="margin:8px 0 0">名前や学校がちがうときは、自習室の職員に伝えてね。</p></div>';
+    h += '<div class="card"><h2>こまったときは</h2><ul class="list small"><li>暗証番号を忘れた → 職員に言うと新しい番号をもらえます</li><li>利用証をなくした → 職員に言うと作り直せます（前のQRは使えなくなります）</li><li>スマホを替えた → 新しいスマホでログインし直してね</li></ul></div>';
+    h += '<div class="card"><h2>ホーム画面に追加</h2><p class="muted small" style="margin:0">Safari の共有ボタン（□↑）→「ホーム画面に追加」で、次から1タップで開けます。</p></div>';
+    h += '<button class="btn sub block" id="sout">ログアウト</button>';
+  }
   w.innerHTML = h;
-  document.getElementById('myqr').onclick = function () {
+  w.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { location.hash = '#stu/' + b.dataset.go; }; });
+  var so = document.getElementById('sout');
+  if (so) so.onclick = function () { if (confirm('ログアウトしますか？')) { stuData = null; logout('stu'); } };
+  var q = document.getElementById('myqr');
+  if (q) q.onclick = function () {
     var ov = document.createElement('div'); ov.className = 'bigqr';
     ov.innerHTML = '<div class="qr">' + qrSvg('GB1:' + r.card) + '</div><b style="font-size:22px">' + esc(r.me.name) + '</b><div class="muted">画面を明るくして、受付のiPadに見せてね</div><button class="btn gray">とじる</button>';
     ov.onclick = function () { ov.remove(); };
     document.body.appendChild(ov);
   };
-  var re = function () { stuRender(); };
-  var reload = function () { return api('stuMe', {}, 'stu').then(function (x) { stuData = x; stuRender(); }); };
-  bindCal(document.getElementById('cal'), 'stu',
-    function (d) { return api('stuResv', { date: d }, 'stu').then(function () { toast(fmtD(d) + ' を予約しました'); return reload(); }); },
-    function (d) { return api('stuUnresv', { date: d }, 'stu').then(function () { toast('予約を取り消しました'); return reload(); }); }, re);
+  var c = document.getElementById('cal');
+  if (c) bindCal(c, 'stu',
+    function (d) { return api('stuResv', { date: d }, 'stu').then(function () { toast(fmtD(d) + ' を予約しました'); return stuReload(); }); },
+    function (d) { return api('stuUnresv', { date: d }, 'stu').then(function () { toast('予約を取り消しました'); return stuReload(); }); }, stuRender);
 }
 
 /* ───────── 保護者 ───────── */
