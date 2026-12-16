@@ -75,6 +75,7 @@ function route() {
   var page = parts[0] || '';
   cur = { page: page, sub: parts[1] || '' };
   document.body.className = '';
+  if (page === 'stu' || !page) document.body.className = 'theme-stu';
   if (page === 'stu') return store('stu') ? stuHome() : loginView('stu');
   if (page === 'gua') return store('gua') ? guaHome() : loginView('gua');
   if (page === 'staff') return store('staff') ? staffHome(cur.sub || 'today') : loginView('staff');
@@ -230,7 +231,8 @@ function stuTab() { var t = cur.sub || 'home'; return STU_TITLE[t] ? t : 'home';
 
 function stuHome() {
   var tab = stuTab();
-  $app.innerHTML = '<div class="top"><h1>' + esc(STU_TITLE[tab]) + '</h1><span class="who">' + esc((store('stu') || {}).name || '') + '</span></div>' +
+  var myName = (store('stu') || {}).name || '';
+  $app.innerHTML = '<header class="stop"><div><div class="brand">GOCHAMAZE BASE</div><h1>' + esc(STU_TITLE[tab]) + '</h1></div><button class="ava" data-tab="my" aria-label="マイページ">' + esc((String(myName).split(/[\s　]+/).slice(-1)[0] || '・').charAt(0)) + '</button></header>' +
     '<div class="wrap sp" id="sw"><div class="boot">読み込み中…</div></div>' +
     '<nav class="bnav">' + STU_TABS.map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '"><span class="i">' + t[1] + '</span>' + t[2] + '</button>'; }).join('') + '</nav>';
   $app.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { location.hash = '#stu/' + b.dataset.tab; }; });
@@ -248,7 +250,7 @@ function myHold(r) {
 }
 
 function soon(icon, title, lines) {
-  return '<div class="card soon"><div class="ic">' + icon + '</div><h2>' + esc(title) + '</h2><div class="pill warn" style="font-size:14px">今後、作成予定</div>' +
+  return '<div class="card soon"><div class="ic">' + icon + '</div><div class="sect" style="margin:6px 0 2px">COMING SOON</div><h2>' + esc(title) + '</h2><div class="pill warn" style="font-size:14px">今後、作成予定</div>' +
     '<p class="muted">' + lines.map(esc).join('<br>') + '</p></div>';
 }
 
@@ -264,20 +266,27 @@ function stuRender() {
     var st = r.status, nm = String(r.me.name).split(/[\s　]+/).slice(-1)[0];
     var nextMine = r.cal.days.filter(function (d) { return d.date >= r.cal.today && !d.closed && d.mine.indexOf(r.me.id) >= 0; })[0];
     var nextOpen = r.cal.days.filter(function (d) { return d.date >= r.cal.today && !d.closed; })[0];
-    h += '<div class="card"><div class="row" style="justify-content:space-between"><b style="font-size:18px">こんにちは、' + esc(nm) + 'さん</b><span class="muted small">' + fmtD(r.cal.today) + '</span></div></div>';
+    var R = r.room, full = R.open && R.seats <= 0;
+    h += '<section class="shero"><div class="hdate">' + fmtD(r.cal.today) + '</div><div class="hhi">Hi, ' + esc(nm) + '!</div>' +
+      '<div class="hsub">' + (st.inRoom ? '自習室で集中中 ✍️ ' + esc(st.since) + '〜' : R.open ? (R.seats > 0 ? '今日は自習室あいてるよ' : '今日の自習室は満席みたい') : '今日は自習室おやすみ') + '</div>' +
+      '<div class="hchip ' + (st.inRoom ? 'live' : '') + '"><span class="dotc"></span>' + (st.inRoom ? 'IN ROOM' : 'NOT IN ROOM') + '</div>' +
+      '<button class="hcta" data-go="room">🪪 利用証を出す</button></section>';
     if (!r.consent) h += '<div class="note">保護者の同意書がまだ届いていません。届くと、受付と予約ができるようになります。</div>';
-    h += '<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">今日の自習室</h2><button class="btn sm sub" data-go="room">🪪 利用証を出す</button></div>' +
-      '<div class="status" style="margin:8px 0"><span class="dot">' + (st.inRoom ? '🟢' : '⚪') + '</span><b>' + (st.inRoom ? '入室中（' + esc(st.since) + '〜）' : '自習室にいません') + '</b></div>' + roomHtml(r.room) + myHold(r) + '</div>';
-    h += '<div class="card"><h2>次の予定</h2>' + (nextMine ? '<div><span class="pill ok">予約ずみ</span> <b>' + fmtD(nextMine.date) + '</b> ' + esc(nextMine.start) + '〜' + esc(nextMine.end) + '</div>' :
-      nextOpen ? '<div>次の開室日：<b>' + fmtD(nextOpen.date) + '</b> ' + esc(nextOpen.start) + '〜' + esc(nextOpen.end) + '</div><div class="muted small">予約しなくても、空いていれば使えます</div>' : '<div class="muted">開室日はまだ決まっていません</div>') +
-      '<button class="btn sm gray" data-go="room" style="margin-top:8px">📅 カレンダーで予約する</button></div>';
-    h += '<div class="card"><h2>これからできること</h2><div class="row"><button class="btn sm gray" data-go="find">🔍 活動を探す</button><button class="btn sm gray" data-go="rec">🏅 活動記録</button></div><p class="muted small" style="margin:6px 0 0">どちらも今後、作成予定です。</p></div>';
+    h += '<div class="grid2"><div class="card stat"><div class="lab">今日の空き席</div>' + (R.open ? (full ? '<div class="big ng">満席</div>' : '<div class="big">' + R.seats + '<small>席</small></div>') : '<div class="big mute">—</div>') +
+      '<div class="muted small">' + (R.open ? esc(R.start) + '〜' + esc(R.end) + '・在室 ' + R.inRoom + '/' + R.cap : '開室日ではありません') + '</div></div>' +
+      '<div class="card stat"><div class="lab">次の予定</div>' + (nextMine ? '<div class="big sm">' + fmtD(nextMine.date) + '</div><div class="small"><span class="pill ok">予約ずみ</span></div>' :
+        nextOpen ? '<div class="big sm">' + fmtD(nextOpen.date) + '</div><div class="muted small">' + esc(nextOpen.start) + '〜 開室</div>' : '<div class="big mute">—</div>') + '</div></div>';
+    h += myHold(r);
+    h += '<button class="card rowlink" data-go="room"><span class="ic">📅</span><span class="grow"><b>カレンダーで予約</b><span class="muted small">予約しなくても、空いていれば使えるよ</span></span><span class="arr">›</span></button>';
+    h += '<div class="sect">COMING SOON</div><div class="grid2">' +
+      '<button class="card tile" data-go="find"><span class="ic">🔍</span><b>活動を探す</b><span class="muted small">ボランティア・職業体験</span><span class="pill warn">今後、作成予定</span></button>' +
+      '<button class="card tile" data-go="rec"><span class="ic">🏅</span><b>活動記録</b><span class="muted small">ポイント・証明書</span><span class="pill warn">今後、作成予定</span></button></div>';
   } else if (tab === 'room') {
     var s2 = r.status;
     if (!r.consent) h += '<div class="note">保護者の同意書がまだ届いていません。届くと、受付と予約ができるようになります。</div>';
-    h += '<div class="card"><h2>🪪 デジタル利用証</h2><div class="idcard"><div class="qr" id="myqr" title="タップで大きく">' + qrSvg('GB1:' + r.card) + '</div>' +
-      '<div><b style="font-size:18px">' + esc(r.me.name) + '</b><div class="muted">' + esc(r.me.id) + '</div>' +
-      '<div class="muted small" style="margin-top:6px">受付のiPadのカメラにこのQRを向けてね。タップすると大きくなります。</div></div></div></div>';
+    h += '<section class="mcard"><div class="mtop"><span>GOCHAMAZE BASE</span><span>STUDY ROOM PASS</span></div>' +
+      '<div class="mbody"><div class="qr" id="myqr" title="タップで大きく">' + qrSvg('GB1:' + r.card) + '</div>' +
+      '<div class="minfo"><div class="mname">' + esc(r.me.name) + '</div><div class="mid">' + esc(r.me.id) + '</div><div class="mtip">受付のiPadのカメラにQRを向けてね<br>タップで大きくなるよ</div></div></div></section>';
     h += '<div class="card"><div class="status" style="margin-bottom:8px"><span class="dot">' + (s2.inRoom ? '🟢' : '⚪') + '</span><div><b>' + (s2.inRoom ? '自習室にいます（' + esc(s2.since) + '〜）' : '自習室にいません') + '</b>' +
       (s2.today.length ? '<div class="muted small">今日：' + s2.today.map(function (v) { return esc(v.in) + '〜' + esc(v.out || ''); }).join('、') + '</div>' : '') + '</div></div>' + roomHtml(r.room) + myHold(r) + '</div>';
     h += '<div class="card"><h2>📅 開室日と予約</h2><div id="cal">' + calHtml(r.cal, 'stu', r.me.id) + '</div></div>';
