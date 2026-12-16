@@ -1,0 +1,2 @@
+jsQR 1.4.0 (QRコードの読み取り)  Apache License 2.0  https://github.com/cozmo/jsQR
+qrcode-generator 1.4.4 (QRコードの表示)  MIT License  https://github.com/kazuhikoarase/qrcode-generator
