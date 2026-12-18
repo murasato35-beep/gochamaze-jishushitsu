@@ -399,7 +399,9 @@ function stuRender() {
       '<li><span class="muted">学校・学年</span><span>' + esc(r.me.school) + ' ' + esc(r.me.grade) + '</span></li><li><span class="muted">保護者の同意書</span><span>' + (r.consent ? '<span class="pill ok">受け取りずみ</span>' : '<span class="pill ng">まだ</span>') + '</span></li></ul>' +
       '<p class="muted small" style="margin:8px 0 0">名前や学校がちがうときは、自習室の職員に伝えてね。</p></div>';
     h += '<div class="card"><h2>こまったときは</h2><ul class="list small"><li>暗証番号を忘れた → 職員に言うと新しい番号をもらえます</li><li>利用証をなくした → 職員に言うと作り直せます（前のQRは使えなくなります）</li><li>スマホを替えた → 新しいスマホでログインし直してね</li></ul></div>';
-    h += '<div class="card"><h2>ホーム画面に追加</h2><p class="muted small" style="margin:0">Safari の共有ボタン（□↑）→「ホーム画面に追加」で、次から1タップで開けます。</p></div>';
+    h += '<div class="card"><h2>ホーム画面に追加</h2><p class="muted small" style="margin:0 0 8px">ホーム画面に追加すると、次から1タップで開けます。</p><ul class="list small">' +
+      '<li><span><b>iPhone</b>（Safari）：下の共有ボタン（□↑）→「ホーム画面に追加」→「追加」</span></li>' +
+      '<li><span><b>Android</b>（Chrome）：右上の「︙」→「ホーム画面に追加」（「アプリをインストール」と出ることもあります）→「追加」</span></li></ul></div>';
     h += '<button class="btn sub block" id="sout">ログアウト</button>';
   }
   w.innerHTML = h;
