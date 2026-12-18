@@ -151,6 +151,10 @@ function applyView() {
     '<label class="f">ふりがな</label><input class="in" id="ak" maxlength="40" placeholder="例：みや はなこ" required>' +
     '<label class="f">学校</label><input class="in" id="as" maxlength="40" placeholder="例：〇〇中学校" required>' +
     '<label class="f">学年</label><select class="in" id="ag" required><option value="">えらんでください</option>' + GRADES.map(function (g) { return '<option>' + g + '</option>'; }).join('') + '</select>' +
+    '<div class="sect" style="margin-top:18px">申し込むこと（両方でもOK）</div>' +
+    '<label class="ck"><input type="checkbox" id="awr" checked> 📖 自習室を使う</label>' +
+    '<label class="ck"><input type="checkbox" id="awv"> 🤝 ボランティアとして参加する<span class="muted small">（子どもたちとの交流など）</span></label>' +
+    '<div id="agrp" hidden><label class="f">学校の団体・グループ名（あれば）</label><input class="in" id="agr" maxlength="30" placeholder="例：サザンスパーク"></div>' +
     '<div class="sect" style="margin-top:18px">保護者の方のこと</div>' +
     '<label class="f">保護者の方の氏名</label><input class="in" id="agn" maxlength="40" required>' +
     '<label class="f">保護者の方のメールアドレス</label><input class="in" id="ae" type="email" inputmode="email" autocapitalize="off" maxlength="120" required>' +
@@ -161,14 +165,17 @@ function applyView() {
     '<p class="muted small" style="margin-top:12px">送ると、保護者の方のメールに「同意のお願い」が届きます。保護者の方が同意し、職員が確かめたら、ログインの番号をメールでお知らせします。</p>' +
     '</div></div>';
   $app.querySelector('[data-back]').onclick = function () { location.hash = ''; };
+  document.getElementById('awv').onchange = function (e) { document.getElementById('agrp').hidden = !e.target.checked; };
   document.getElementById('af').onsubmit = function (e) {
     e.preventDefault();
     var err = document.getElementById('aerr'), b = e.target.querySelector('button');
     var showErr = function (m) { err.innerHTML = '<div class="err">' + esc(m) + '</div>'; };
     if (val('ae').trim().toLowerCase() !== val('ae2').trim().toLowerCase()) return showErr('メールアドレスが2つで合っていません');
+    var wr = document.getElementById('awr').checked, wv = document.getElementById('awv').checked;
+    if (!wr && !wv) return showErr('「自習室を使う」か「ボランティアとして参加する」をえらんでください');
     if (!document.getElementById('ac').checked) return showErr('保護者の方に話してから申し込んでください（チェックを入れてください）');
     busy(b, true);
-    api('apply', { name: val('an'), kana: val('ak'), school: val('as'), grade: val('ag'), gname: val('agn'), email: val('ae').trim(), website: val('aw') })
+    api('apply', { name: val('an'), kana: val('ak'), school: val('as'), grade: val('ag'), gname: val('agn'), email: val('ae').trim(), website: val('aw'), wantRoom: wr, wantVol: wv, group: val('agr') })
       .then(function () {
         $app.querySelector('.wrap').innerHTML = '<div class="card soon"><div class="ic">📨</div><h2>申込みを受け付けました</h2>' +
           '<p>保護者の方のメール（' + esc(val('ae').trim()) + '）に、同意のお願いを送りました。</p>' +
@@ -189,11 +196,14 @@ function consentView(token) {
       '<div class="muted">' + esc(c.kana) + '　' + esc(c.school) + ' ' + esc(c.grade) + '</div></div>';
     if (r.done) { w.innerHTML = head + '<div class="card"><div class="good">この申込みの同意はもう受け付けています（' + esc(r.status) + '）。職員が確かめたあと、ログインの番号をメールでお送りします。</div></div>'; return; }
     if (r.expired) { w.innerHTML = head + '<div class="card"><div class="err">同意の期限が過ぎました。お子さんにもう一度申し込んでもらうか、自習室の職員に声をかけてください。</div></div>'; return; }
-    var text = String(r.consentText || '').split('\n').map(function (l) {
+    var toHtml = function (t) { return String(t || '').split('\n').map(function (l) {
       return /^■/.test(l) ? '<h4>' + esc(l.replace(/^■\s*/, '')) + '</h4>' : (l ? '<p>' + esc(l) + '</p>' : '');
-    }).join('');
+    }).join(''); };
+    var isVol = !!r.volConsentText;
     w.innerHTML = head +
-      '<div class="card"><h2>同意書</h2><div class="consent">' + text + '</div></div>' +
+      '<div class="card"><div class="muted small">申し込んだこと</div><b>' + esc(r.want) + '</b>' + (r.group ? '<span class="muted">（' + esc(r.group) + '）</span>' : '') + '</div>' +
+      (r.consentText ? '<div class="card"><h2>自習室の同意書</h2><div class="consent">' + toHtml(r.consentText) + '</div></div>' : '') +
+      (isVol ? '<div class="card"><h2>ボランティアの同意書</h2><div class="consent">' + toHtml(r.volConsentText) + '</div></div>' : '') +
       '<div class="card"><form id="cf">' +
       '<label class="f">保護者の方のお名前</label><input class="in" id="cn" maxlength="40" value="' + esc(r.gname) + '" required>' +
       '<label class="f">続柄</label><select class="in" id="cr" required><option value="">えらんでください</option>' + ['父', '母', '祖父', '祖母', 'その他'].map(function (x) { return '<option>' + x + '</option>'; }).join('') + '</select>' +
@@ -203,6 +213,8 @@ function consentView(token) {
       r.photoChoices.map(function (x, i) { return '<label><input type="radio" name="cph" value="' + esc(x) + '"' + (i === 2 ? ' checked' : '') + '> ' + esc(x) + '</label>'; }).join('') + '</div>' +
       '<label class="ck"><input type="checkbox" id="cg"> 私は ' + esc(c.name) + ' さんの保護者です</label>' +
       '<label class="ck"><input type="checkbox" id="ca"> 上の同意書を読み、内容に同意します</label>' +
+      (isVol ? '<label class="ck"><input type="checkbox" id="cva"> ボランティアの同意書の内容を、本人と一緒に確かめました</label>' +
+        '<label class="ck"><input type="checkbox" id="cia"> ボランティア保険に加入することに同意します</label>' : '') +
       '<div id="cerr"></div><button class="btn block" style="margin-top:12px">同意する</button></form>' +
       '<p class="muted small" style="margin-top:10px">同意した日時・お名前・同意書の版を記録します。あとから変えたいことがあれば、自習室の職員に伝えてください。</p></div>';
     document.getElementById('cf').onsubmit = function (e) {
@@ -210,7 +222,8 @@ function consentView(token) {
       var b = e.target.querySelector('button'), nt = document.querySelector('input[name=cnt]:checked'), ph = document.querySelector('input[name=cph]:checked');
       busy(b, true);
       api('consentDo', { token: token, consentName: val('cn'), rel: val('cr'), tel: val('ct'), notify: nt ? nt.value : 'しない', photo: ph ? ph.value : '',
-                         guardian: document.getElementById('cg').checked, agree: document.getElementById('ca').checked })
+                         guardian: document.getElementById('cg').checked, agree: document.getElementById('ca').checked,
+                         volAgree: isVol && document.getElementById('cva').checked, insAgree: isVol && document.getElementById('cia').checked })
         .then(function () {
           w.innerHTML = head + '<div class="card soon"><div class="ic">✅</div><h2>同意を受け付けました</h2><p>ありがとうございます。職員が内容を確かめたあと、ログインの番号をメールでお送りします。</p><p class="muted small">このページは閉じてかまいません。</p></div>';
           window.scrollTo(0, 0);
@@ -322,7 +335,8 @@ function stuHome() {
     '<div class="wrap sp" id="sw"><div class="boot">読み込み中…</div></div>' +
     '<nav class="bnav">' + STU_TABS.map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '"><span class="i">' + t[1] + '</span>' + t[2] + '</button>'; }).join('') + '</nav>';
   $app.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { location.hash = '#stu/' + b.dataset.tab; }; });
-  if (tab === 'find' || tab === 'rec') { stuRender(); return; }
+  if (tab === 'find') { stuRender(); return; }
+  if (tab === 'rec') { stuVolLoad(); return; }
   var load = stuData && Date.now() - stuData._at < 20000 ? Promise.resolve(stuData) : api('stuMe', {}, 'stu').then(function (r) { r._at = Date.now(); stuData = r; return r; });
   load.then(stuRender).catch(function (e) { var w = document.getElementById('sw'); if (w) w.innerHTML = '<div class="err">' + esc(e.message) + '</div><button class="btn" onclick="location.reload()">もう一度</button>'; });
 }
@@ -347,7 +361,9 @@ function stuRender() {
   if (tab === 'find') {
     h = soon('🔍', '活動を探す', ['地域のボランティア・職業体験・イベントを探して、', 'このアプリから申し込めるようになります。', 'いまは準備中です。お楽しみに！']);
   } else if (tab === 'rec') {
-    h = soon('🏅', '活動記録', ['参加した活動やボランティアの記録、', 'がんばりのポイント、参加証明書を', 'ここで見られるようになります。いまは準備中です。']);
+    var V = stuVolData;
+    if (V && V.vol) h = stuVolHtml(V);
+    h += soon('🏅', V && V.vol ? 'ポイント・いろいろな活動の記録' : '活動記録', ['参加した活動やボランティアの記録、', 'がんばりのポイント、参加証明書を', 'ここで見られるようになります。いまは準備中です。']);
   } else if (tab === 'home') {
     var st = r.status, nm = String(r.me.name).split(/[\s　]+/).slice(-1)[0];
     var nextMine = r.cal.days.filter(function (d) { return d.date >= r.cal.today && !d.closed && d.mine.indexOf(r.me.id) >= 0; })[0];
@@ -364,6 +380,7 @@ function stuRender() {
         nextOpen ? '<div class="big sm">' + fmtD(nextOpen.date) + '</div><div class="muted small">' + esc(nextOpen.start) + '〜 開室</div>' : '<div class="big mute">—</div>') + '</div></div>';
     h += myHold(r);
     h += '<button class="card rowlink" data-go="room"><span class="ic">📅</span><span class="grow"><b>カレンダーで予約</b><span class="muted small">予約しなくても、空いていれば使えるよ</span></span><span class="arr">›</span></button>';
+    if (r.vol) h += '<button class="card rowlink" data-go="rec"><span class="ic">🤝</span><span class="grow"><b>ボランティア</b><span class="muted small">「行きます」の予定・来所の記録</span></span><span class="arr">›</span></button>';
     h += '<div class="sect">COMING SOON</div><div class="grid2">' +
       '<button class="card tile" data-go="find"><span class="ic">🔍</span><b>活動を探す</b><span class="muted small">ボランティア・職業体験</span><span class="pill warn">今後、作成予定</span></button>' +
       '<button class="card tile" data-go="rec"><span class="ic">🏅</span><b>活動記録</b><span class="muted small">ポイント・証明書</span><span class="pill warn">今後、作成予定</span></button></div>';
@@ -396,10 +413,47 @@ function stuRender() {
     ov.onclick = function () { ov.remove(); };
     document.body.appendChild(ov);
   };
+  bindVolForm(w);
   var c = document.getElementById('cal');
   if (c) bindCal(c, 'stu',
     function (d) { return api('stuResv', { date: d }, 'stu').then(function () { toast(fmtD(d) + ' を予約しました'); return stuReload(); }); },
     function (d) { return api('stuUnresv', { date: d }, 'stu').then(function () { toast('予約を取り消しました'); return stuReload(); }); }, stuRender);
+}
+
+/* 中高生：ボランティア（活動記録タブ） */
+var stuVolData = null;
+function stuVolLoad() {
+  api('stuVol', {}, 'stu').then(function (r) { stuVolData = r; stuRender(); })
+    .catch(function (e) { var w = document.getElementById('sw'); if (w) w.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; });
+}
+
+function stuVolHtml(V) {
+  var v = V.vol, c = v.check, T = V.totals, h = '';
+  var item = function (ok, label) { return '<li><span>' + label + '</span>' + (ok ? '<span class="pill ok">OK</span>' : '<span class="pill ng">まだ</span>') + '</li>'; };
+  h += '<section class="mcard vcard"><div class="mtop"><span>GOCHAMAZE BASE</span><span>VOLUNTEER</span></div>' +
+    '<div class="vstat"><div><b>' + T.days + '</b><span>日</span></div><div><b>' + Math.round(T.minutes / 6) / 10 + '</b><span>時間</span></div><div><b>' + T.times + '</b><span>回</span></div></div>' +
+    '<div class="mtip" style="text-align:center">' + (v.group ? esc(v.group) + '・' : '') + (c.ready ? (V.now ? 'いま活動中です 🟢' : '活動できます') : '手続きがすむと活動できます') + '</div></section>';
+  if (!c.ready) h += '<div class="card"><h2>手続き</h2><ul class="list">' + item(c.selfOk, '本人の同意書') + item(c.guaOk, '保護者の同意') + item(c.ins, 'ボランティア保険' + (v.insUntil ? '（' + esc(v.insUntil) + 'まで）' : '')) + item(c.tel, '連絡先') +
+    (c.active ? '' : '<li><span>状態</span><span class="pill">' + esc(v.status) + '</span></li>') + '</ul><p class="muted small" style="margin:6px 0 0">わからないことは職員に聞いてね。</p></div>';
+  else if (c.insSoon) h += '<div class="note">ボランティア保険が ' + esc(v.insUntil) + ' で切れます。続けるときは職員に声をかけてね。</div>';
+  var maxD = V.today ? V.today : '';
+  h += '<div class="card"><h2>🗓 「行きます」の予定</h2><p class="muted small" style="margin:0 0 8px">来る日が決まったら入れてね。前の日でも、当日でもOK。職員の画面に出ます。</p>' +
+    '<form id="vpf" class="vpf"><input class="in" type="date" id="vpd" min="' + esc(maxD) + '" value="' + esc(maxD) + '" required><input class="in" type="time" id="vpt" value="17:00"><input class="in" id="vpn" maxlength="60" placeholder="ひとこと（例：部活のあと）"><button class="btn">入れる</button></form>' +
+    (V.plans.length ? '<ul class="list" style="margin-top:8px">' + V.plans.map(function (p) { return '<li><span>' + fmtD(p.date) + ' ' + esc(p.time) + '</span><span class="muted small">' + esc(p.note) + '</span><button class="btn sm gray" data-unplan="' + p.date + '">取消</button></li>'; }).join('') + '</ul>' : '<p class="muted small" style="margin:8px 0 0">予定はまだありません</p>') + '</div>';
+  h += '<div class="card"><h2>📝 来所の記録</h2>' + visitsHtml(V.visits) + '<p class="muted small" style="margin:6px 0 0">活動証明書がほしいときは、職員に言ってね。</p></div>';
+  return h;
+}
+
+function bindVolForm(w) {
+  var f = w.querySelector('#vpf');
+  if (f) f.onsubmit = function (e) {
+    e.preventDefault(); var b = f.querySelector('button'); busy(b, true);
+    api('stuPlan', { date: val('vpd'), time: val('vpt'), note: val('vpn') }, 'stu').then(function () { toast(fmtD(val('vpd')) + ' の予定を入れました'); stuVolLoad(); })
+      .catch(function (x) { busy(b, false); toast(x.message); });
+  };
+  w.querySelectorAll('[data-unplan]').forEach(function (b) {
+    b.onclick = function () { if (!confirm(fmtD(b.dataset.unplan) + ' の予定を取り消しますか？')) return; busy(b, true); api('stuUnplan', { date: b.dataset.unplan }, 'stu').then(stuVolLoad).catch(function (x) { busy(b, false); toast(x.message); }); };
+  });
 }
 
 /* ───────── 保護者 ───────── */
@@ -565,8 +619,12 @@ function kioskResult(r) {
   var cls = 'ng', h = '';
   if (r.error) { h = '<div class="big">⚠️</div><div class="mid">' + esc(r.error) + '</div>'; }
   else {
-    var a = r.result.action, nm = esc(r.first || r.name);
-    if (a === 'in') { cls = 'in'; h = '<div class="big">こんにちは、' + nm + 'さん</div><div class="mid">' + esc(r.result.time) + ' 入室しました</div>'; }
+    var a = r.result.action, nm = esc(r.first || r.name), vol = r.result.vol;
+    if (a === 'choose') { cls = 'same'; h = '<div class="big">' + nm + 'さん、今日はどっち？</div><div class="kchoose"><button data-km="room">📖<br>自習室</button><button data-km="vol">🤝<br>ボランティア</button></div>'; }
+    else if (vol && a === 'in') { cls = 'in'; h = '<div class="big">ようこそ、' + nm + 'さん</div><div class="mid">' + esc(r.result.time) + ' ボランティアで来所しました。今日もよろしくね</div>'; }
+    else if (vol && a === 'out') { cls = 'out'; h = '<div class="big">ありがとう、' + nm + 'さん</div><div class="mid">' + esc(r.result.time) + ' ボランティアを終えました。気をつけて帰ってね</div>'; }
+    else if (vol && a === 'same') { cls = 'same'; h = '<div class="big">' + nm + 'さん、受付ずみです</div><div class="mid">' + esc(r.result.time) + ' に受け付けました（ボランティア）</div>'; }
+    else if (a === 'in') { cls = 'in'; h = '<div class="big">こんにちは、' + nm + 'さん</div><div class="mid">' + esc(r.result.time) + ' 入室しました</div>'; }
     else if (a === 'out') { cls = 'out'; h = '<div class="big">おつかれさま、' + nm + 'さん</div><div class="mid">' + esc(r.result.time) + ' 退室しました。気をつけて帰ってね</div>'; }
     else if (a === 'same') { cls = 'same'; h = '<div class="big">' + nm + 'さん、受付ずみです</div><div class="mid">' + esc(r.result.time) + ' に受け付けました</div>'; }
     else if (a === 'full') { cls = 'ng'; h = '<div class="big">ごめんね、' + nm + 'さん</div><div class="mid">いまは満席です（定員' + r.result.cap + '人）。見守りの人に声をかけてね</div>'; }
@@ -581,8 +639,14 @@ function kioskResult(r) {
   document.body.appendChild(el);
   var close = function () { if (K.resTimer) clearTimeout(K.resTimer); K.resTimer = null; el.remove(); };
   var arm = function (sec) { if (K.resTimer) clearTimeout(K.resTimer); K.resTimer = setTimeout(close, sec * 1000); };
-  arm(r.next && r.next.length ? 15 : 6);
+  arm(r.next && r.next.length || (r.result && r.result.action === 'choose') ? 15 : 6);
   el.querySelector('#kback').onclick = close;
+  el.querySelectorAll('[data-km]').forEach(function (b) {
+    b.onclick = function () {
+      el.querySelectorAll('[data-km]').forEach(function (x) { x.disabled = true; }); b.innerHTML = '…';
+      api('kMode', { ticket: r.ticket, mode: b.dataset.km, by: r._by || 'QR' }, 'kiosk').then(function (x) { close(); kioskResult(x); }).catch(function (e) { close(); kioskResult({ error: e.message }); });
+    };
+  });
   el.querySelectorAll('[data-kr]').forEach(function (b) {
     b.onclick = function () {
       arm(15); b.disabled = true; b.innerHTML = '…';
@@ -611,7 +675,7 @@ function kioskPin() {
           if (st.step === 'id') { if (st.id) { st.step = 'pin'; draw(); } return; }
           if (st.pin.length < 4) return;
           b.disabled = true;
-          api('kPin', { id: st.id, pin: st.pin }, 'kiosk').then(function (r) { modal(null); kioskResult(r); })
+          api('kPin', { id: st.id, pin: st.pin }, 'kiosk').then(function (r) { modal(null); r._by = '番号'; kioskResult(r); })
             .catch(function (e) { st.pin = ''; draw(); document.getElementById('kperr').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; });
           return;
         }
@@ -667,7 +731,7 @@ function sApply() {
       '<select class="in" id="apf" style="max-width:200px"><option value="open"' + (AP_FILTER === 'open' ? ' selected' : '') + '>手続き中だけ</option><option value="all"' + (AP_FILTER === 'all' ? ' selected' : '') + '>すべて</option></select></div>' +
       (list.length ? '<div class="tblwrap" style="margin-top:10px"><table class="tbl"><tr><th>申込み</th><th>氏名</th><th>学校・学年</th><th>保護者</th><th>状態</th><th></th></tr>' +
         list.map(function (a) {
-          return '<tr><td class="small">' + esc(a.id) + '<br>' + esc(String(a.at).slice(0, 16)) + '</td><td>' + esc(a.name) + '<div class="muted small">' + esc(a.kana) + '</div></td><td>' + esc(a.school + ' ' + a.grade) + '</td>' +
+          return '<tr><td class="small">' + esc(a.id) + '<br>' + esc(String(a.at).slice(0, 16)) + '</td><td>' + esc(a.name) + '<div class="muted small">' + esc(a.kana) + '</div><div class="small">' + esc(a.want || '自習室') + '</div></td><td>' + esc(a.school + ' ' + a.grade) + '</td>' +
             '<td>' + esc(a.gname) + '<div class="muted small">' + esc(a.email) + '</div></td><td>' + apStatusPill(a.status) + (a.sid ? '<div class="small">' + esc(a.sid) + '・' + esc(a.gid) + '</div>' : '') + '</td>' +
             '<td><button class="btn sm ' + (a.status === '職員の確認待ち' ? '' : 'gray') + '" data-ap="' + esc(a.id) + '">' + (a.status === '職員の確認待ち' || a.status === '保護者の同意待ち' ? '確かめる' : '見る') + '</button></td></tr>';
         }).join('') + '</table></div>' : '<p class="muted">' + (AP_FILTER === 'all' ? 'まだ申込みはありません' : '手続き中の申込みはありません') + '</p>') + '</div>';
@@ -683,7 +747,7 @@ function apDetail(a) {
   var row = function (k, v) { return '<tr><th>' + esc(k) + '</th><td>' + esc(v || '－') + '</td></tr>'; };
   var open = a.status === '保護者の同意待ち' || a.status === '職員の確認待ち';
   var h = '<h3>申込み ' + esc(a.id) + '　' + apStatusPill(a.status) + '</h3><div class="tblwrap"><table class="tbl kv">' +
-    row('申込み日時', a.at) + row('氏名', a.name) + row('ふりがな', a.kana) + row('学校・学年', a.school + ' ' + a.grade) +
+    row('申込み日時', a.at) + row('申し込んだこと', (a.want || '自習室') + (a.group ? '（' + a.group + '）' : '')) + row('氏名', a.name) + row('ふりがな', a.kana) + row('学校・学年', a.school + ' ' + a.grade) +
     row('保護者（申込み時）', a.gname) + row('保護者のメール', a.email) +
     row('同意日時', a.consentAt) + row('同意した人', a.consentName ? a.consentName + '（' + a.rel + '）' : '') + row('電話', a.tel) +
     row('入退室メール', a.notify) + row('写真', a.photo) + row('同意書の版', a.consentVer) +
@@ -726,6 +790,7 @@ function apDone(r) {
     '<div class="tblwrap"><table class="tbl kv"><tr><th>' + esc(r.name) + ' さん</th><td>利用者番号 <b>' + esc(r.sid) + '</b>　暗証番号 <b>' + esc(r.stuPin) + '</b></td></tr>' +
     '<tr><th>' + esc(r.gname) + ' 様</th><td>保護者ID <b>' + esc(r.gid) + '</b>　' + (r.guaPin ? '暗証番号 <b>' + esc(r.guaPin) + '</b>' : '（前から登録ずみの保護者なので、暗証番号はそのまま）') + '</td></tr></table></div>' +
     '<p class="muted small">暗証番号はこの画面でしか見られません。利用証（カード）は「利用者」から印刷できます。</p>' +
+    (r.vol ? '<div class="note small">ボランティアの登録もしました。保険の加入日・期限を入れると活動できるようになります（「ボランティア」）。</div>' : '') +
     '<div class="row"><button class="btn sm" id="ads">お知らせの紙（本人）</button>' + (r.guaPin ? '<button class="btn sm" id="adg">お知らせの紙（保護者）</button>' : '') + '<button class="btn gray" id="adc">とじる</button></div>');
   m.querySelector('#ads').onclick = function () { printSlip('stu', { id: r.sid, name: r.name }, r.stuPin); };
   var g = m.querySelector('#adg'); if (g) g.onclick = function () { printSlip('gua', { id: r.gid, name: r.gname }, r.guaPin); };
@@ -739,9 +804,124 @@ function printFlyer(url) {
     '<ol class="fl-steps"><li>QRを読み取って、あなたと保護者の方のことを入力</li><li>保護者の方のメールに届く「同意のお願い」から同意</li><li>職員が確かめたら、ログインの番号がメールで届きます</li></ol></div>');
 }
 
+/* ───────── 職員：ボランティア ───────── */
+
+var VOL_FILTER = 'active';
+function sVols() {
+  sapi('sVols').then(function (r) {
+    var list = r.list.filter(function (v) { return VOL_FILTER === 'all' || v.status === '活動中'; });
+    var sd = function (d) { if (!d) return ''; var p = ymdParts(d); return (p.y !== +r.today.slice(0, 4) ? p.y + '/' : '') + p.m + '/' + p.d; };
+    var ok = function (b, t) { return b ? '<span class="pill ok">' + (t || '✓') + '</span>' : '<span class="pill ng">' + (t ? esc(t) : 'まだ') + '</span>'; };
+    var soon = r.list.filter(function (v) { return v.status === '活動中' && v.check.insSoon; });
+    var notReady = r.list.filter(function (v) { return v.status === '活動中' && !v.check.ready; });
+    var h = '<h2>ボランティア</h2>';
+    if (soon.length) h += '<div class="note">保険が30日以内に切れる人：' + soon.map(function (v) { return esc(v.name) + '（' + esc(v.insUntil) + '）'; }).join('、') + '。4月からも続けるときは、更新の手続きをしてください。</div>';
+    if (notReady.length) h += '<div class="note">手続きがそろっていない人が ' + notReady.length + ' 人います（そろうまで受付では来所にできません）。</div>';
+    h += '<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">手続きのチェック表</h2><div class="row">' +
+      '<select class="in" id="vf" style="max-width:160px"><option value="active"' + (VOL_FILTER === 'active' ? ' selected' : '') + '>活動中だけ</option><option value="all"' + (VOL_FILTER === 'all' ? ' selected' : '') + '>すべて</option></select>' +
+      '<button class="btn sm" id="vadd">＋ 利用者をボランティアに</button></div></div>' +
+      (list.length ? '<div class="tblwrap" style="margin-top:10px"><table class="tbl"><tr><th>氏名</th><th>団体</th><th>本人の同意書</th><th>保護者の同意</th><th>保険</th><th>連絡先</th><th>活動</th><th>実績</th><th></th></tr>' +
+        list.map(function (v) {
+          var c = v.check;
+          var ins = v.insUntil ? (c.insOver ? ok(false, sd(v.insUntil) + 'で切れた') : c.insSoon ? '<span class="pill warn">' + esc(sd(v.insUntil)) + 'まで</span>' : ok(true, sd(v.insUntil) + 'まで')) : ok(false);
+          return '<tr><td>' + esc(v.name) + '<div class="muted small">' + esc(v.sid) + '・' + esc(v.school + ' ' + v.grade) + '</div></td><td>' + esc(v.group || '－') + '</td>' +
+            '<td>' + ok(c.selfOk, sd(v.selfOk)) + '</td><td>' + ok(c.guaOk, sd(v.guaOk)) + '</td><td>' + ins + '</td><td>' + ok(c.tel) + '</td>' +
+            '<td>' + (v.status !== '活動中' ? '<span class="pill">' + esc(v.status) + '</span>' : c.ready ? '<span class="pill ok">できる</span>' : '<span class="pill ng">まだ</span>') + '</td>' +
+            '<td class="small">' + v.totals.days + '日・' + Math.round(v.totals.minutes / 6) / 10 + '時間' + (v.last ? '<div class="muted">最後 ' + fmtD(v.last) + '</div>' : '') + '</td>' +
+            '<td class="row" style="flex-wrap:nowrap"><button class="btn sm gray" data-ved="' + esc(v.sid) + '">手続き</button><button class="btn sm gray" data-vrec="' + esc(v.sid) + '">記録・証明書</button></td></tr>';
+        }).join('') + '</table></div>' : '<p class="muted">まだいません。申込みで「ボランティア」をえらんだ人を承認するか、上のボタンで足します。</p>') + '</div>';
+    h += '<div class="card"><h2>手続きの流れ</h2><ol class="small" style="margin:0;padding-left:20px;line-height:1.9"><li>アプリの申込みで「ボランティアとして参加」→ 保護者がボランティアの同意書と保険に同意 → 承認すると、本人・保護者の同意の日が入ります（紙で受け取ったときは「手続き」で日付を入れます）</li>' +
+      '<li>社会福祉協議会のボランティア保険に加入したら、「手続き」で加入日と期限（年度末）を入れます</li><li>4つがそろうと「できる」になり、受付のiPadで来所・帰りを記録できます。保険が切れると自動で止まります</li></ol></div>';
+    sm().innerHTML = h;
+    document.getElementById('vf').onchange = function (e) { VOL_FILTER = e.target.value; sVols(); };
+    document.getElementById('vadd').onclick = function () { volAdd(r); };
+    sm().querySelectorAll('[data-ved]').forEach(function (b) { b.onclick = function () { volForm(r.list.filter(function (v) { return v.sid === b.dataset.ved; })[0], r); }; });
+    sm().querySelectorAll('[data-vrec]').forEach(function (b) { b.onclick = function () { volRecords(b.dataset.vrec); }; });
+  }).catch(sErr);
+}
+
+function volAdd(r) {
+  var m = modal('<h3>利用者をボランティアにする</h3><p class="muted small">すでに利用者として登録されている人を、ボランティアにも登録します。</p>' +
+    '<select class="in" id="vas"><option value="">（えらぶ）</option>' + r.others.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.id + ' ' + s.name + '（' + s.school + ' ' + s.grade + '）') + '</option>'; }).join('') + '</select>' +
+    '<div id="ferr"></div><div class="row" style="margin-top:12px"><button class="btn" id="vaok">つぎへ</button><button class="btn gray" id="vax">やめる</button></div>');
+  m.querySelector('#vax').onclick = function () { modal(null); };
+  m.querySelector('#vaok').onclick = function () {
+    var sid = val('vas'); if (!sid) return;
+    var s = r.others.filter(function (x) { return x.id === sid; })[0];
+    volForm({ sid: sid, name: s.name, school: s.school, grade: s.grade, group: '', status: '活動中', selfOk: '', guaOk: '', insFrom: '', insUntil: '', tel: '', memo: '' }, r);
+  };
+}
+
+function volForm(v, r) {
+  var dt = function (id, label, value, extra) { return '<div style="grid-column:1/-1"><label class="f">' + label + '</label><div class="vdt"><input class="in" type="date" id="' + id + '" value="' + esc(value) + '"><button class="btn sm gray" type="button" data-today="' + id + '">今日</button>' + (extra || '') + '</div></div>'; };
+  var m = modal('<h3>' + esc(v.name) + ' さん　ボランティアの手続き</h3><div class="fgrid">' +
+    '<div><label class="f">団体</label><input class="in" id="vg" maxlength="30" value="' + esc(v.group) + '" placeholder="例：サザンスパーク"></div>' +
+    '<div><label class="f">連絡先（電話）</label><input class="in" id="vt" maxlength="40" value="' + esc(v.tel) + '"></div>' +
+    dt('vso', '本人の同意書を受け取った日', v.selfOk) + dt('vgo', '保護者の同意を受け取った日', v.guaOk) +
+    dt('vif', '保険の加入日', v.insFrom) + dt('viu', '保険の期限', v.insUntil, '<button class="btn sm gray" type="button" id="vfy">年度末</button>') +
+    '<div><label class="f">状態</label><select class="in" id="vst">' + ['活動中', '休止', '終了'].map(function (x) { return '<option' + (x === v.status ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div>' +
+    '<div style="grid-column:1/-1"><label class="f">メモ</label><input class="in" id="vm" maxlength="200" value="' + esc(v.memo) + '"></div></div>' +
+    '<div id="ferr"></div><div class="row" style="margin-top:12px"><button class="btn" id="vok">保存</button><button class="btn gray" id="vx">やめる</button></div>');
+  var today = r.today;
+  m.querySelectorAll('[data-today]').forEach(function (b) { b.onclick = function () { document.getElementById(b.dataset.today).value = today; }; });
+  m.querySelector('#vfy').onclick = function () { document.getElementById('viu').value = r.fyEnd; };
+  m.querySelector('#vx').onclick = function () { modal(null); };
+  m.querySelector('#vok').onclick = function (e) {
+    busy(e.target, true);
+    sapi('sVolSave', { data: { sid: v.sid, group: val('vg'), tel: val('vt'), selfOk: val('vso'), guaOk: val('vgo'), insFrom: val('vif'), insUntil: val('viu'), status: val('vst'), memo: val('vm') } })
+      .then(function () { modal(null); toast('保存しました'); sVols(); })
+      .catch(function (x) { busy(e.target, false); document.getElementById('ferr').innerHTML = '<div class="err">' + esc(x.message) + '</div>'; });
+  };
+}
+
+function volRecords(sid) {
+  var from = '', to = '';
+  var load = function () {
+    sapi('sVolVisits', { sid: sid, from: from, to: to }).then(function (r) {
+      var m = modal('<h3>' + esc(r.name) + ' さん　来所の記録</h3>' +
+        '<div class="row"><label class="small">期間</label><input class="in" type="date" id="vrf" value="' + esc(from) + '" style="max-width:160px">〜<input class="in" type="date" id="vrt" value="' + esc(to) + '" style="max-width:160px"><button class="btn sm gray" id="vrg">しぼる</button></div>' +
+        '<div class="kpis" style="margin-top:10px"><div class="kpi"><div class="l">日数</div><div class="v">' + r.totals.days + '</div></div><div class="kpi"><div class="l">時間</div><div class="v">' + Math.round(r.totals.minutes / 6) / 10 + '</div></div><div class="kpi"><div class="l">回数</div><div class="v">' + r.totals.times + '</div></div></div>' +
+        (r.list.length ? '<div class="tblwrap" style="max-height:40vh"><table class="tbl"><tr><th>日付</th><th>来所</th><th>帰り</th><th>時間</th><th>方法</th><th></th></tr>' +
+          r.list.map(function (v) { return '<tr><td>' + fmtD(v.date) + '</td><td>' + esc(v.in) + '</td><td>' + esc(v.out || '（未）') + '</td><td>' + dur(v.in, v.out) + '</td><td class="small">' + esc(v.inBy) + (v.outBy ? '／' + esc(v.outBy) : '') + '</td><td><button class="btn sm gray" data-vfx="' + v.row + '" data-in="' + esc(v.in) + '" data-out="' + esc(v.out) + '" data-d="' + esc(v.date) + '">直す</button></td></tr>'; }).join('') + '</table></div>' : '<p class="muted">この期間の記録はありません</p>') +
+        '<div class="row" style="margin-top:12px"><button class="btn" id="vcert"' + (r.list.length ? '' : ' disabled') + '>活動証明書を印刷</button><button class="btn sub" id="vtog">いま手で来所／帰りにする</button><button class="btn gray" id="vrx">とじる</button></div>');
+      m.querySelector('#vrx').onclick = function () { modal(null); sVols(); };
+      m.querySelector('#vrg').onclick = function () { from = val('vrf'); to = val('vrt'); load(); };
+      m.querySelector('#vcert').onclick = function () { printVolCert(r, from, to); };
+      m.querySelector('#vtog').onclick = function (e) { busy(e.target, true); sapi('sVolToggle', { sid: sid }).then(function (x) { toast(x.result.action === 'in' ? '来所にしました' : '帰りにしました'); load(); }).catch(function (x) { busy(e.target, false); toast(x.message); }); };
+      m.querySelectorAll('[data-vfx]').forEach(function (b) {
+        b.onclick = function () {
+          var mm = modal('<h3>' + fmtD(b.dataset.d) + ' の記録を直す</h3><div class="fgrid"><div><label class="f">来所</label><input class="in" type="time" id="vfi" value="' + esc(b.dataset.in) + '"></div><div><label class="f">帰り</label><input class="in" type="time" id="vfo" value="' + esc(b.dataset.out) + '"></div></div>' +
+            '<div id="ferr"></div><div class="row" style="margin-top:12px"><button class="btn" id="vfok">保存</button><button class="btn ng" id="vfdel">この記録を消す</button><button class="btn gray" id="vfx">もどる</button></div>');
+          var err = function (x) { document.getElementById('ferr').innerHTML = '<div class="err">' + esc(x.message) + '</div>'; };
+          mm.querySelector('#vfx').onclick = load;
+          mm.querySelector('#vfok').onclick = function () { sapi('sVolFix', { row: b.dataset.vfx, in: val('vfi'), out: val('vfo') }).then(function () { toast('直しました'); load(); }).catch(err); };
+          mm.querySelector('#vfdel').onclick = function () { if (!confirm('この記録を消しますか？')) return; sapi('sVolFix', { row: b.dataset.vfx, del: true }).then(function () { toast('消しました'); load(); }).catch(err); };
+        };
+      });
+    }).catch(function (e) { toast(e.message); });
+  };
+  load();
+}
+
+function printVolCert(r, from, to) {
+  var dates = r.list.map(function (v) { return v.date; }).sort();
+  var p1 = from || dates[0], p2 = to || dates[dates.length - 1];
+  var rows = r.list.slice().sort(function (a, b) { return (a.date + a.in) < (b.date + b.in) ? -1 : 1; });
+  var hrs = Math.round(r.totals.minutes / 6) / 10;
+  doPrint('<div class="cert"><div class="c-date">' + fmtDY(r.today).replace(/（.）$/, '') + '</div><h1>ボランティア活動証明書</h1>' +
+    '<div class="c-to">' + esc(r.school) + ' ' + esc(r.grade) + '<br><span class="c-name">' + esc(r.name) + '</span> 様</div>' +
+    '<p>上記の方が、次のとおり当施設でボランティア活動を行ったことを証明します。</p>' +
+    '<table class="c-tbl"><tr><th>活動の場所</th><td>' + esc(r.place) + '</td></tr>' + (r.group ? '<tr><th>所属</th><td>' + esc(r.group) + '</td></tr>' : '') +
+    '<tr><th>活動の期間</th><td>' + fmtDY(p1).replace(/（.）$/, '') + ' 〜 ' + fmtDY(p2).replace(/（.）$/, '') + '</td></tr>' +
+    '<tr><th>活動の日数・時間</th><td>' + r.totals.days + ' 日・合計 ' + hrs + ' 時間</td></tr>' +
+    '<tr><th>活動の内容</th><td class="c-blank">地域の子どもたちとの交流<br>&nbsp;</td></tr></table>' +
+    '<div class="c-list"><b>活動した日</b>' + rows.map(function (v) { return '<span>' + fmtD(v.date) + ' ' + esc(v.in) + '〜' + esc(v.out || '') + '</span>'; }).join('') + '</div>' +
+    '<div class="c-issuer">' + esc(r.issuer) + '<div class="c-seal">印</div></div></div>');
+}
+
 /* ───────── 職員 ───────── */
 
-var STAFF_MENU = [['today', '今日の自習室'], ['apply', '申込み'], ['students', '利用者'], ['guardians', '保護者'], ['days', '開室日・定員'], ['records', '利用の記録'], ['settings', '設定・職員'], ['audit', '操作の記録']];
+var STAFF_MENU = [['today', '今日の自習室'], ['apply', '申込み'], ['vols', 'ボランティア'], ['students', '利用者'], ['guardians', '保護者'], ['days', '開室日・定員'], ['records', '利用の記録'], ['settings', '設定・職員'], ['audit', '操作の記録']];
 
 function staffHome(sub) {
   var me = store('staff');
@@ -750,7 +930,7 @@ function staffHome(sub) {
     '<main class="main" id="sm"><div class="boot">読み込み中…</div></main></div>';
   $app.querySelector('[data-out]').onclick = function () { if (confirm('ログアウトしますか？')) logout('staff'); };
   $app.querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { location.hash = '#staff/' + b.dataset.m; }; });
-  var fn = { today: sToday, apply: sApply, students: sStudents, guardians: sGuardians, days: sDays, records: sRecords, settings: sSettings, audit: sAudit }[sub] || sToday;
+  var fn = { today: sToday, apply: sApply, vols: sVols, students: sStudents, guardians: sGuardians, days: sDays, records: sRecords, settings: sSettings, audit: sAudit }[sub] || sToday;
   fn();
 }
 function sm() { return document.getElementById('sm'); }
@@ -763,6 +943,8 @@ function sToday() {
     var R = r.room, full = R.open && R.seats <= 0;
     var h = '<h2>今日の自習室　<span class="muted" style="font-size:15px">' + fmtDY(r.today) + '</span></h2>';
     if (!R.open) h += '<div class="note">今日は開室日ではありません（「開室日・定員」で足せます）</div>';
+    var V = r.vol || { plans: [], visits: [] };
+    if (V.insSoon) h += '<div class="note"><a href="#staff/vols">ボランティア保険が30日以内に切れる人が ' + V.insSoon + ' 人います ›</a></div>';
     if (r.appsWaiting) h += '<div class="note"><a href="#staff/apply"><b>確認を待っている申込みが ' + r.appsWaiting + ' 件あります</b>（保護者の同意ずみ）。「申込み」で確かめてください ›</a></div>';
     h += '<div class="kpis"><div class="kpi"><div class="l">在室</div><div class="v ' + (full ? 'full' : '') + '">' + R.inRoom + '<span style="font-size:16px"> / ' + R.cap + '人</span></div></div>' +
       '<div class="kpi"><div class="l">空き席</div><div class="v ' + (full ? 'full' : '') + '">' + (R.open ? (full ? '満席' : R.seats) : '－') + '</div></div>' +
@@ -776,9 +958,16 @@ function sToday() {
     h += '<div class="card"><h2>今日の予約</h2>' + (r.resv.length ? '<ul class="list">' + r.resv.map(function (x) { return '<li><span>' + esc(x.name) + ' <span class="muted small">' + esc(x.sid) + '・' + esc(x.by) + '</span></span><span>' + (x.entered ? '<span class="pill ok">来ました</span>' : '<span class="pill warn">まだ</span>') + '</span></li>'; }).join('') + '</ul>' : '<p class="muted">予約はありません</p>') + '</div>';
     h += '<div class="card"><h2>今日の入退室</h2>' + (r.visits.length ? '<div class="tblwrap"><table class="tbl"><tr><th>利用者</th><th>入室</th><th>退室</th><th>時間</th><th>方法</th><th></th></tr>' +
       r.visits.map(function (v) { return '<tr><td>' + esc(v.name) + '</td><td>' + esc(v.in) + '</td><td>' + esc(v.out || '在室中') + '</td><td>' + dur(v.in, v.out) + '</td><td class="small">' + esc(v.inBy) + (v.outBy ? '／' + esc(v.outBy) : '') + '</td><td><button class="btn sm gray" data-fix="' + v.row + '" data-in="' + esc(v.in) + '" data-out="' + esc(v.out) + '" data-nm="' + esc(v.name) + '">時刻を直す</button></td></tr>'; }).join('') + '</table></div>' : '<p class="muted">まだありません</p>') + '</div>';
+    if (V.plans.length || V.visits.length) {
+      h += '<div class="card"><h2>🤝 今日のボランティア</h2>';
+      if (V.plans.length) h += '<div class="muted small">来る予定</div><ul class="list">' + V.plans.map(function (p) { return '<li><span>' + esc(p.time || '時刻なし') + '　' + esc(p.name) + (p.note ? ' <span class="muted small">' + esc(p.note) + '</span>' : '') + '</span>' + (p.came ? '<span class="pill ok">来ました</span>' : '<span class="pill warn">まだ</span>') + '</li>'; }).join('') + '</ul>';
+      if (V.visits.length) h += '<div class="muted small" style="margin-top:8px">来所</div><ul class="list">' + V.visits.map(function (v) { return '<li><span>' + esc(v.name) + '　' + esc(v.in) + '〜' + esc(v.out || '') + '</span>' + (v.out ? '<span class="muted small">' + dur(v.in, v.out) + '</span>' : '<button class="btn sm sub" data-vout="' + esc(v.sid) + '">帰りにする</button>') + '</li>'; }).join('') + '</ul>';
+      h += '</div>';
+    }
     h += '<button class="btn sm gray" id="rel">↻ 最新にする</button>';
     sm().innerHTML = h;
     document.getElementById('rel').onclick = sToday;
+    sm().querySelectorAll('[data-vout]').forEach(function (b) { b.onclick = function () { busy(b, true); sapi('sVolToggle', { sid: b.dataset.vout }).then(function () { toast('帰りにしました'); sToday(); }).catch(function (e) { busy(b, false); toast(e.message); }); }; });
     sm().querySelectorAll('[data-mout]').forEach(function (b) { b.onclick = function () { busy(b, true); sapi('sManualOut', { sid: b.dataset.mout }).then(function () { toast('退室にしました'); sToday(); }).catch(function (e) { busy(b, false); toast(e.message); }); }; });
     document.getElementById('minb').onclick = function () {
       var sid = document.getElementById('min').value; if (!sid) return;
@@ -1061,7 +1250,7 @@ function sSettings() {
     var h = '<h2>設定・職員</h2><div class="card"><h2>自習室の設定</h2>' + (ed ? '' : '<div class="note small">設定を変えられるのは「管理」の職員だけです。</div>') + '<div class="fgrid">' +
       S.list.map(function (x) {
         var type = /Start|End|holdUntil/.test(x.key) ? 'time' : /Cap|Days/.test(x.key) ? 'number' : 'text';
-        if (x.key === 'consentText') return '<div style="grid-column:1/-1"><label class="f">' + esc(x.note) + '</label><textarea class="in" data-set="consentText" rows="12" ' + (ed ? '' : 'disabled') + '>' + esc(x.value) + '</textarea>' +
+        if (x.key === 'consentText' || x.key === 'volConsentText') return '<div style="grid-column:1/-1"><label class="f">' + esc(x.note) + '</label><textarea class="in" data-set="' + x.key + '" rows="12" ' + (ed ? '' : 'disabled') + '>' + esc(x.value) + '</textarea>' +
           '<div class="muted small">ここを変えると、これから同意する保護者に新しい文が出ます（同意した人には、どの版に同意したかを記録しています）。</div></div>';
         var input = (x.key === 'notify' || x.key === 'apply') ? '<select class="in" data-set="' + x.key + '" ' + (ed ? '' : 'disabled') + '><option ' + (x.value === 'する' ? 'selected' : '') + '>する</option><option ' + (x.value !== 'する' ? 'selected' : '') + '>しない</option></select>'
           : '<input class="in" data-set="' + x.key + '" type="' + (x.key === 'applyNotifyTo' ? 'email' : type) + '" value="' + esc(x.value) + '" ' + (ed ? '' : 'disabled') + '>';

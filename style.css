@@ -333,3 +333,28 @@ label.ck input{margin-top:4px;width:18px;height:18px;flex:none}
 .consent{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#fafbfc;font-size:14px;line-height:1.75}
 .consent h4{margin:12px 0 2px;font-size:15px}.consent p{margin:0 0 4px}
 .tbl.kv th{width:9em;text-align:left;white-space:nowrap;background:#f6f7f9}
+
+/* ボランティア */
+.vcard .vstat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 8px;text-align:center}
+.vcard .vstat b{display:block;font-size:30px;line-height:1.1}
+.vcard .vstat span{font-size:12px;opacity:.85}
+.vpf{display:grid;grid-template-columns:1fr 110px;gap:8px}
+.vpf .in:nth-child(3){grid-column:1/-1}
+.vpf .btn{grid-column:1/-1}
+.kchoose{display:flex;gap:18px;justify-content:center;margin-top:18px}
+.kchoose button{font-size:30px;font-weight:800;padding:22px 34px;border-radius:22px;border:0;background:#fff;color:#2b2b55;min-width:200px;line-height:1.4;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.15)}
+.kchoose button:disabled{opacity:.6}
+.cert{padding:12mm 14mm;font-size:12pt;line-height:1.8}
+.cert .c-date{text-align:right}
+.cert h1{text-align:center;font-size:24pt;letter-spacing:6px;margin:8mm 0 10mm}
+.cert .c-to{font-size:13pt;margin-bottom:6mm}
+.cert .c-name{font-size:18pt;font-weight:800}
+.cert .c-tbl{width:100%;border-collapse:collapse;margin:4mm 0}
+.cert .c-tbl th,.cert .c-tbl td{border:1px solid #555;padding:2.5mm 3mm;text-align:left;vertical-align:top}
+.cert .c-tbl th{width:38mm;background:#f3f3f3;font-weight:600}
+.cert .c-list{font-size:9.5pt;margin-top:4mm;display:flex;flex-wrap:wrap;gap:1mm 5mm}
+.cert .c-list b{width:100%}
+.cert .c-issuer{margin-top:14mm;text-align:right;font-size:13pt;position:relative;padding-right:22mm}
+.cert .c-seal{position:absolute;right:0;top:-4mm;width:17mm;height:17mm;border:1px solid #999;border-radius:50%;color:#999;display:flex;align-items:center;justify-content:center;font-size:10pt}
+.tbl .pill,.tbl .btn{white-space:nowrap}
+.vdt{display:flex;gap:6px;align-items:center}.vdt .in{flex:1;min-width:0;max-width:220px}.vdt .btn{white-space:nowrap;flex:none}
